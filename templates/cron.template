@@ -1,0 +1,6 @@
+# M'JIMS DB Backup — managed by mjims-db, do not edit manually.
+# Reconfigure with: mjims-db cron enable | disable
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=""
+__SCHEDULE__ root __BIN__ backup >> __LOG__ 2>&1

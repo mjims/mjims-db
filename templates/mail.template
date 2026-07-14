@@ -1,0 +1,25 @@
+<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#222">
+  <div style="background:#0f172a;color:#ffffff;padding:16px 24px;border-radius:8px 8px 0 0">
+    <h2 style="margin:0">M'JIMS DB Backup</h2>
+    <p style="margin:4px 0 0;color:#94a3b8">__HOSTNAME__ &mdash; __DATE__</p>
+  </div>
+  <div style="border:1px solid #e2e8f0;border-top:0;padding:24px;border-radius:0 0 8px 8px">
+    <p style="font-size:18px;margin-top:0">
+      Status: <strong style="color:__STATUS_COLOR__">__STATUS__</strong>
+    </p>
+    <table style="width:100%;border-collapse:collapse;font-size:14px">
+      <tr style="background:#f8fafc;text-align:left">
+        <th style="padding:8px;border:1px solid #e2e8f0">Database</th>
+        <th style="padding:8px;border:1px solid #e2e8f0">Size</th>
+        <th style="padding:8px;border:1px solid #e2e8f0">Result</th>
+      </tr>
+__ROWS__
+    </table>
+    <p style="font-size:14px;color:#475569">
+      Databases backed up: __DB_COUNT__ &nbsp;&bull;&nbsp; Total size: __TOTAL_SIZE__ &nbsp;&bull;&nbsp; Duration: __DURATION__<br>
+      Cloud upload: __CLOUD__<br>
+      Engine: __DB_TYPE__
+    </p>
+    <p style="font-size:12px;color:#94a3b8;margin-bottom:0">M'JIMS DB Backup v__VERSION__ &mdash; automated report</p>
+  </div>
+</div>

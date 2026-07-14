@@ -1,0 +1,13 @@
+# Credentials — NEVER commit
+.env
+db_backup_env
+legacy/db_backup_env
+*.conf
+
+# Local backups (should never live in the repo)
+*.sql
+*.sql.gz
+
+# Internal notes
+project_explanation/
+.remember/

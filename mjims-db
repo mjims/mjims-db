@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+#
+# M'JIMS DB Backup — command line interface.
+# https://github.com/mjims/mjims-db
+#
+set -euo pipefail
+IFS=$'\n\t'
+
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+MJIMS_HOME="$(dirname "$SELF")"
+export MJIMS_HOME
+
+for _lib in "$MJIMS_HOME"/lib/*.sh "$MJIMS_HOME"/lib/cloud/*.sh; do
+  # shellcheck disable=SC1090
+  source "$_lib"
+done
+unset _lib
+ui_init
+
+cmd_version() {
+  printf "M'JIMS DB Backup v%s\n" "$(mjims_version)"
+}
+
+cmd_help() {
+  cat <<EOF
+
+${C_BOLD}M'JIMS DB Backup${C_RESET} v$(mjims_version) — Automatic Database Backup Solution
+
+${C_BOLD}Usage:${C_RESET}
+  mjims-db <command> [options]
+
+${C_BOLD}Commands:${C_RESET}
+  backup [--db <name>]     Run a backup now (all databases, or a single one)
+  restore                  Restore a database (interactive, local or cloud)
+  status                   Show configuration, last backup and schedule
+  cloud [add|list|remove|test]
+                           Manage cloud providers (Google Drive, OneDrive, ...)
+  config [edit]            Show the configuration (edit opens it in \$EDITOR)
+  logs [-f]                Show the last log lines (-f to follow)
+  cron [enable|disable]    Show or manage the scheduled backup
+  update                   Update to the latest version
+  uninstall                Remove M'JIMS DB Backup from this system
+  version                  Show the installed version
+  help                     Show this help
+
+${C_BOLD}Install:${C_RESET}
+  sudo ./install.sh        Interactive installer (first-time setup)
+
+Documentation: https://github.com/mjims/mjims-db
+EOF
+}
+
+cmd_status() {
+  config_require
+  config_load
+
+  ui_section "M'JIMS DB Backup — Status"
+  ui_kv "Version"    "$(mjims_version)"
+  ui_kv "Config"     "$MJIMS_CONFIG"
+  ui_kv "Database"   "${DB_TYPE} @ ${DB_HOST}:${DB_PORT} (user: ${DB_USER})"
+  ui_kv "Local root" "$LOCAL_BACKUP_ROOT"
+  ui_kv "Retention"  "${RETENTION_DAYS} days"
+
+  ui_kv "Cloud" "$(cloud_describe)"
+  if mail_enabled; then
+    ui_kv "Email" "enabled -> ${SMTP_TO}"
+  else
+    ui_kv "Email" "disabled"
+  fi
+  if cron_installed; then
+    ui_kv "Schedule" "$(cron_describe)"
+  else
+    ui_kv "Schedule" "not installed"
+  fi
+
+  local latest
+  latest="$(backup_latest_dir)"
+  if [[ -n "$latest" ]]; then
+    local dir="${LOCAL_BACKUP_ROOT%/}/${latest}" count size
+    count="$(find "$dir" -maxdepth 1 -name '*.sql.gz' 2>/dev/null | wc -l)"
+    size="$(du -sh "$dir" 2>/dev/null | cut -f1)"
+    ui_kv "Last backup" "${latest} (${count} databases, ${size})"
+  else
+    ui_kv "Last backup" "none yet — run: mjims-db backup"
+  fi
+  if [[ -d "$LOCAL_BACKUP_ROOT" ]]; then
+    ui_kv "Disk free" "$(df -h --output=avail "$LOCAL_BACKUP_ROOT" 2>/dev/null | tail -n 1 | tr -d ' ') on $(df -h --output=target "$LOCAL_BACKUP_ROOT" 2>/dev/null | tail -n 1 | tr -d ' ')"
+  fi
+  ui_kv "Log file" "${LOG_FILE}"
+  printf '\n'
+}
+
+cmd_config() {
+  config_require
+  case "${1:-show}" in
+    show)
+      printf '# %s (passwords masked)\n' "$MJIMS_CONFIG"
+      sed -E 's/^((DB|SMTP)_PASSWORD=).*/\1"********"/' "$MJIMS_CONFIG"
+      ;;
+    edit)
+      "${EDITOR:-nano}" "$MJIMS_CONFIG"
+      printf 'If you changed the schedule, apply it with: mjims-db cron enable\n'
+      ;;
+    *) ui_die "Unknown config action: $1 (usage: mjims-db config [edit])" ;;
+  esac
+}
+
+cmd_logs() {
+  config_exists && config_load
+  local file="${LOG_FILE:-${MJIMS_LOG_DIR}/mjims-db.log}"
+  [[ -f "$file" ]] || ui_die "No log file yet at ${file}"
+  if [[ "${1:-}" == "-f" ]]; then
+    tail -n 20 -f "$file"
+  else
+    tail -n 50 "$file"
+  fi
+}
+
+cmd_cron() {
+  config_require
+  config_load
+  case "${1:-status}" in
+    status)
+      if cron_installed; then
+        ui_ok "Scheduled: $(cron_describe)"
+        printf '\n%s\n' "$(cat "$MJIMS_CRON_FILE")"
+      else
+        ui_warn "No scheduled backup installed. Enable with: mjims-db cron enable"
+      fi
+      ;;
+    enable)
+      cron_install
+      ui_ok "Scheduled backup installed: $(cron_describe)"
+      ;;
+    disable)
+      cron_remove
+      ui_ok "Scheduled backup removed"
+      ;;
+    *) ui_die "Unknown cron action: $1 (usage: mjims-db cron [enable|disable])" ;;
+  esac
+}
+
+main() {
+  local cmd="${1:-help}"
+  shift || true
+  case "$cmd" in
+    backup)          backup_run "$@" ;;
+    restore)         restore_run "$@" ;;
+    cloud)           cloud_cmd "$@" ;;
+    status)          cmd_status ;;
+    config)          cmd_config "$@" ;;
+    logs)            cmd_logs "$@" ;;
+    cron)            cmd_cron "$@" ;;
+    update)          updater_run "$@" ;;
+    uninstall)       exec bash "$MJIMS_HOME/uninstall.sh" ;;
+    version|-v|--version) cmd_version ;;
+    help|-h|--help)  cmd_help ;;
+    *)
+      ui_fail "Unknown command: ${cmd}"
+      cmd_help
+      exit 1
+      ;;
+  esac
+}
+
+main "$@"
