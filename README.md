@@ -101,6 +101,20 @@ Transfers are powered by [rclone](https://rclone.org) under the hood (installed
 automatically), wrapped behind a driver interface (`lib/cloud/`) — swapping the
 engine one day means changing one file, not the whole tool.
 
+#### Headless servers (no browser)
+
+Google Drive, OneDrive and Dropbox require a one-time browser authorization.
+On a server without a browser, the wizard offers two ways to do it from your
+own computer:
+
+1. **SSH tunnel** (recommended — nothing to install): open a second terminal
+   on your computer, run
+   `ssh -L 53682:127.0.0.1:53682 user@your-server`, then open the
+   authorization link shown by the wizard in your local browser.
+2. **Paste a code**: install rclone on your computer, run
+   `rclone authorize "drive"` there, and paste the resulting code into the
+   wizard.
+
 ## Configuration
 
 Everything lives in `/etc/mjims-db/mjims-db.conf` (root-only, `chmod 600`):

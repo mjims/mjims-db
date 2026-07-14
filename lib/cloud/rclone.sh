@@ -102,16 +102,41 @@ rclone_driver_add() {
     break
   done
 
-  local -a params=()
+  local -a params=() oauth_params=()
   local host user pass port url key secret region endpoint vendor_choice vendor
+  local method ssh_user ssh_host token
   case "$type" in
     drive|onedrive|dropbox)
       printf '\nCreating %s configuration...\n' "$label"
-      printf '  A browser window may open so you can authorize access.\n'
-      printf '  If it does not, open the http://127.0.0.1:53682/... link shown below.\n'
-      printf '  On a REMOTE server, first run this from your own computer:\n'
-      printf '      ssh -L 53682:127.0.0.1:53682 <user>@<server>\n'
-      printf '  then open the link in your local browser.\n\n'
+      printf '  %s asks you to sign in and authorize access from a web browser.\n' "$label"
+      if ask_yesno "Can this machine open a web browser?" "y"; then
+        printf '\n  A browser window may open. If it does not, open the\n'
+        printf '  http://127.0.0.1:53682/... link shown below.\n\n'
+      else
+        method="$(ask_choice "How do you want to authorize?" \
+          "From your computer via an SSH tunnel (recommended)" \
+          "From your computer by pasting a code")"
+        if [[ "$method" == "1" ]]; then
+          ssh_user="${SUDO_USER:-${USER:-root}}"
+          ssh_host="$(hostname -I 2>/dev/null | awk '{print $1}')"
+          printf '\n  Open a NEW terminal on your computer and run:\n\n'
+          printf '      ssh -L 53682:127.0.0.1:53682 %s@%s\n\n' "$ssh_user" "${ssh_host:-<this-server>}"
+          printf '  Keep that terminal open until the authorization is done.\n\n'
+          ask_enter
+          printf '\n  Now open the http://127.0.0.1:53682/... link shown below\n'
+          printf '  in the browser of YOUR computer.\n\n'
+        else
+          # The one place where the engine cannot stay hidden: the user must
+          # install rclone on their own machine to generate the code.
+          printf '\n  On YOUR computer, install the cloud engine (rclone, from\n'
+          printf '  https://rclone.org/downloads/), then run:\n\n'
+          printf '      rclone authorize "%s"\n\n' "$type"
+          printf '  Sign in and authorize in the browser that opens, then copy the\n'
+          printf '  code it prints (between the ---> markers) and paste it here.\n\n'
+          token="$(ask_input_required "Paste the code here")"
+          oauth_params=(config_is_local false config_token "$token")
+        fi
+      fi
       ;;
     mega)
       user="$(ask_input_required "Mega email")"
@@ -165,17 +190,29 @@ rclone_driver_add() {
       log_error "Cloud provider creation failed (${label})"
       return 1
     }
-  else
-    # OAuth providers: the engine opens a browser (or prints a link to open
-    # manually) and waits for the authorization callback. Its messages go to
-    # stderr and MUST stay visible — only the final config dump (which
+  elif (( ${#oauth_params[@]} == 0 )); then
+    # OAuth via browser (directly or through an SSH tunnel): the engine
+    # prints the authorization link on stderr and waits for the callback.
+    # That output MUST stay visible — only the final config dump (which
     # contains the access token) is silenced.
-    printf '  Waiting for authorization — if no browser opens, use the link below.\n\n'
+    printf '  Waiting for authorization...\n\n'
     if ! cloud_rclone config create "$name" "$type" >/dev/null; then
       log_error "Cloud provider creation failed (${label})"
       return 1
     fi
     printf '\n'
+  else
+    # OAuth with a pasted code: nothing interactive remains. The engine
+    # silently drops an invalid code (exit 0, remote saved without token),
+    # so verify the token really landed in the configuration.
+    cloud_rclone config create "$name" "$type" "${oauth_params[@]}" \
+      >/dev/null 2>>"${MJIMS_ACTIVE_LOG:-/dev/null}" || true
+    if ! cloud_rclone config show "$name" 2>/dev/null | grep -q '^token *= *.'; then
+      cloud_rclone config delete "$name" >/dev/null 2>&1 || true
+      log_error "Cloud provider creation failed (${label}): pasted code rejected"
+      printf '  The code was not accepted — nothing was configured.\n' >&2
+      return 1
+    fi
   fi
   log_info "Cloud provider added: ${name} (${label})"
   CLOUD_NEW_REMOTE="$name"

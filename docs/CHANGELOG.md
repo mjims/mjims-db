@@ -18,6 +18,8 @@ modular Linux tool.
   OneDrive, Dropbox, Mega, S3, FTP, SFTP, NAS (SMB), WebDAV — the transfer
   engine (rclone) is an internal dependency behind a driver interface
   (`lib/cloud/`, `CLOUD_DRIVER`)
+- Headless OAuth authorization for Google Drive / OneDrive / Dropbox on
+  servers without a browser: SSH tunnel or paste-a-code, chosen in the wizard
 - Cloud-aware restore: transparently downloads a backup when no local copy exists
 - Local + cloud retention policy
 - HTML email reports over SMTP (via curl)
